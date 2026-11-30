@@ -28,11 +28,19 @@
     </ItemGroup>
 
     <ItemGroup>
-      <Folder Include="Includes\aegean_sea\" />
       <Folder Include="Includes\anchovy_bay\" />
     </ItemGroup>
 
     <ItemGroup>
+      <None Update="Includes\aegean_sea\aegean_sea_initial_quota.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="Includes\aegean_sea\aegean_sea_quotashare.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="Includes\aegean_sea\aegean_sea_recruitment.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
       <None Update="Includes\northwestern_med\northwestern_med_quotashare.csv">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
