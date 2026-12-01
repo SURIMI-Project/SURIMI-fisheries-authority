@@ -1,0 +1,5 @@
+species_code,life_stage,BAIT BOATS|,SEALERS|,SHRIMPERS|,TRAWLERS|
+COD,,0,0,0,1
+SEALS,,0,1,0,0
+SHRIMP,,0,0,1,0
+WHITING,,0,0,0,1

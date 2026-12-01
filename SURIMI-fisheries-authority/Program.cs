@@ -66,6 +66,10 @@ namespace SURIMI_fisheries_authority
 
             var app = builder.Build();
 
+            var vaultToken = builder.Configuration["VaultToken"]
+                ?? throw new InvalidOperationException("Missing User Secret 'VaultToken'.");
+
+            Environment.SetEnvironmentVariable("VAULT_TOKEN", vaultToken);
             // Load storage credentials before vocabulary registration resolves the singleton blob store.
             app.Services.GetRequiredService<VaultService>().LoadVaultSecretsInEnvironmentVariables();
 

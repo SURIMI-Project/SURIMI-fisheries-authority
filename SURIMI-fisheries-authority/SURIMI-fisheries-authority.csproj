@@ -28,10 +28,6 @@
     </ItemGroup>
 
     <ItemGroup>
-      <Folder Include="Includes\anchovy_bay\" />
-    </ItemGroup>
-
-    <ItemGroup>
       <None Update="Includes\aegean_sea\aegean_sea_initial_quota.csv">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
@@ -39,6 +35,15 @@
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
       <None Update="Includes\aegean_sea\aegean_sea_recruitment.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="Includes\anchovy_bay\anchovy_bay_initial_quota.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="Includes\anchovy_bay\anchovy_bay_quotashare.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="Includes\anchovy_bay\anchovy_bay_recruitment.csv">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
       <None Update="Includes\northwestern_med\northwestern_med_quotashare.csv">
