@@ -6,6 +6,10 @@ The fisheries authority model provides regulations and consumes catches and Fish
 
 After loading Vault secrets, the service initializes blob storage before it starts listening. If `AWS_ACCESS_KEY_ID` is set, the configured S3 endpoint and bucket must pass the startup bucket check. If that check fails, the process exits without accepting gRPC requests. Check `AWS_S3_ENDPOINT`, `AWS_BUCKET_NAME`, network connectivity, and bucket permissions before restarting. If `AWS_ACCESS_KEY_ID` is not set, the service uses local storage and does not contact S3.
 
+## gRPC message limits
+
+The server accepts and sends gRPC messages up to 100 MiB (104,857,600 bytes). Kestrel's HTTP request body limit is set to the same size plus the 5-byte unary gRPC message header, so large biomass and catch disposition updates are not rejected by Kestrel's default 30,000,000-byte limit. Clients and any reverse proxies must also allow the required message/request sizes.
+
 ## Build Docker image
 ```bash
 dotnet build /t:BuildPushDockerImage -v:detailed
