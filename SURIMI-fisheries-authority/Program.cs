@@ -12,8 +12,15 @@ namespace SURIMI_fisheries_authority
     {
         public static void Main(string[] args)
         {
+            const int maxGrpcMessageSize = 100 * 1024 * 1024; // 100 MiB (104,857,600 bytes) for both receiving and sending.
+
             var builder = WebApplication.CreateBuilder(args);
             builder.AddServiceDefaults();
+            builder.WebHost.ConfigureKestrel(options =>
+            {
+                // Allow 100 MiB plus the 5-byte unary gRPC header instead of Kestrel's default 30,000,000-byte limit.
+                options.Limits.MaxRequestBodySize = maxGrpcMessageSize + 5L;
+            });
 
             builder.Services.AddSingleton<IBlobStore>(sp =>
             {
@@ -37,8 +44,8 @@ namespace SURIMI_fisheries_authority
             {
                 options.Interceptors.Add<ExceptionMetadataInterceptor>();
                 options.Interceptors.Add<VersionMetadataInterceptor>();
-                options.MaxReceiveMessageSize = 100 * 1024 * 1024; // 16 MB
-                options.MaxSendMessageSize = 100 * 1024 * 1024; // 16 MB
+                options.MaxReceiveMessageSize = maxGrpcMessageSize;
+                options.MaxSendMessageSize = maxGrpcMessageSize;
             });
             builder.Services.AddGrpcReflection();
 
