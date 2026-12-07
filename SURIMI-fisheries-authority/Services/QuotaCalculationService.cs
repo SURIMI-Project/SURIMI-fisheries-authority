@@ -113,21 +113,25 @@ namespace SURIMI_fisheries_authority.Services
             Quotas = new float[m_MSEQuotaData.nGroups + 1];
         }
 
-        /// <summary>
-        /// This method is called (By the controller) when the biomass is updated. 
-        /// </summary>
-        public Task UpdateBiomassAsync(DateTime dateTime, List<BiomassGrid> biomassGrids, CancellationToken cancellationToken = default)
+        /// <inheritdoc />
+        public Task UpdateBiomassAsync(DateTime dateTime, IEnumerable<BiomassGridTotal> biomassTotals, CancellationToken cancellationToken = default)
         {
             var mseQuotaData = m_MSEQuotaData ?? throw new InvalidOperationException($"Simulation with Id {m_SimulationId} is not initialised");
-            foreach (var grid in biomassGrids)
+            var applied = 0;
+            var skipped = 0;
+            foreach (var grid in biomassTotals)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!m_QuotaSpeciesGroupMap.TryGetGroupIndex(grid.Species.SpeciesCode, grid.Species.LifeStage, out int iGroup))
                 {
-                    continue;   // we are only interested in species that are part of the quota calculation, so we can skip any other species
+                    m_logger.LogWarning("Skipping biomass for unmapped species ({SpeciesCode}, {LifeStage}) in simulation {SimulationId}", grid.Species.SpeciesCode, grid.Species.LifeStage, m_SimulationId);
+                    skipped++;
+                    continue;
                 }
 
-                var monthBiomass = (float)grid.BiomassCells.Sum(cell => cell.Biomass);
+                var monthBiomass = (float)grid.Biomass;
                 Biomass[iGroup] = monthBiomass;
+                applied++;
 
                 // only the first time Biomass is assigned, we also fill the Bestimate array, which is used in the EwECore MSE model to calculate the fishing mortality rate
                 // UpdateBiomass is called at the start of the simulation, before GetRegulations. So we can use the Biomass as the initial Bestimate for the first year of the simulation.
@@ -140,21 +144,28 @@ namespace SURIMI_fisheries_authority.Services
             }
 
             m_IsBiomassAllreadyAssigned = true;     // So next time, we can just update the Biomass array
+            m_logger.LogInformation("Updated biomass for simulation {SimulationId}: {Applied} applied, {Skipped} skipped", m_SimulationId, applied, skipped);
             return Task.CompletedTask;
         }
 
-        public Task UpdateCatchDispositionAsync(DateTime startDateTime, DateTime endDateTime, CatchDispositionSummary catchDispositionSummary, CancellationToken cancellationToken = default)
+        /// <inheritdoc />
+        public Task UpdateCatchDispositionAsync(DateTime startDateTime, DateTime endDateTime, IEnumerable<CatchDispositionGridTotal> catchTotals, CancellationToken cancellationToken = default)
         {
             var mseQuotaData = m_MSEQuotaData ?? throw new InvalidOperationException($"Simulation with Id {m_SimulationId} is not initialised");
-
-            foreach (var grid in catchDispositionSummary.DispositionGrids ?? Enumerable.Empty<DispositionGrid>())
+            var applied = 0;
+            var skipped = 0;
+            foreach (var grid in catchTotals)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!m_QuotaSpeciesGroupMap.TryGetGroupIndex(grid.Species.SpeciesCode, grid.Species.LifeStage, out int iGroup))
                 {
-                    continue;   // we are only interested in species that are part of the quota calculation, so we can skip any other species
+                    m_logger.LogWarning("Skipping catch disposition for unmapped species ({SpeciesCode}, {LifeStage}) in simulation {SimulationId}", grid.Species.SpeciesCode, grid.Species.LifeStage, m_SimulationId);
+                    skipped++;
+                    continue;
                 }
 
-                var landings = (float)grid.DispositionCells.Sum(cell => cell.GrossCatchBiomass - cell.LiveDiscardsBiomass);
+                var landings = (float)grid.RemovedBiomass;
+                applied++;
 
                 mseQuotaData.Fish1[iGroup] = landings / Biomass[iGroup];
                 // Aggregate the biomass removed from the stock: gross catch minus live discards (live discards survive)
@@ -162,6 +173,7 @@ namespace SURIMI_fisheries_authority.Services
                 m_diagnostics.RecordMonthlyCatch(m_SimulationId, startDateTime, grid.Species.SpeciesCode, grid.Species.LifeStage, iGroup, landings, mseQuotaData.CatchYearGroup[iGroup]);
             }
 
+            m_logger.LogInformation("Updated catch disposition for simulation {SimulationId}: {Applied} applied, {Skipped} skipped", m_SimulationId, applied, skipped);
             return Task.CompletedTask;
         }
 

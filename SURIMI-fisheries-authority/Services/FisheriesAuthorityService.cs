@@ -2,6 +2,7 @@
 using Grpc.Surimi;
 using SURIMI.Common.gRPC;
 using SURIMI.Common.gRPC.Services;
+using SURIMI_fisheries_authority.Models;
 
 namespace SURIMI_fisheries_authority.Services
 {
@@ -114,8 +115,8 @@ namespace SURIMI_fisheries_authority.Services
 
             try
             {
-                var biomassGrids = GetBiomassGrids(request.BiomassSummary);
-                await m_simulationScopeManager.GetService(request.SimulationId).UpdateBiomassAsync(request.DateTime.ToDateTime(), biomassGrids, context.CancellationToken);
+                var biomassTotals = GetBiomassTotals(request.BiomassSummary, context.CancellationToken);
+                await m_simulationScopeManager.GetService(request.SimulationId).UpdateBiomassAsync(request.DateTime.ToDateTime(), biomassTotals, context.CancellationToken);
                 return new UpdateBiomassResponse() { SimulationId = request.SimulationId };
             }
             catch (Exception ex)
@@ -135,8 +136,8 @@ namespace SURIMI_fisheries_authority.Services
 
             try
             {
-                var catchDispositionSummary = GetCatchDispositionSummary(request.CatchDispositionSummary);
-                await m_simulationScopeManager.GetService(request.SimulationId).UpdateCatchDispositionAsync(request.StartDateTime.ToDateTime(), request.EndDateTime.ToDateTime(), catchDispositionSummary, context.CancellationToken);
+                var catchTotals = GetCatchDispositionTotals(request.CatchDispositionSummary, context.CancellationToken);
+                await m_simulationScopeManager.GetService(request.SimulationId).UpdateCatchDispositionAsync(request.StartDateTime.ToDateTime(), request.EndDateTime.ToDateTime(), catchTotals, context.CancellationToken);
 
                 return new UpdateCatchDispositionResponse() { SimulationId = request.SimulationId };
             }
@@ -224,55 +225,36 @@ namespace SURIMI_fisheries_authority.Services
         }
 
         /// <summary>
-        /// Mapping method from gRPC Surimi BiomassSummary to SURIMI Datamodel BiomassGrids
+        /// Lazily converts protobuf biomass grids to per-grid totals without copying their cells.
         /// </summary>
-        /// <param name="biomassSummary"></param>
-        /// <returns></returns>
-        private static List<SURIMI.Datamodel.BiomassGrid> GetBiomassGrids(BiomassSummary biomassSummary)
+        /// <param name="biomassSummary">The incoming protobuf biomass summary.</param>
+        /// <param name="cancellationToken">A token checked before processing each grid.</param>
+        /// <returns>One biomass total per input grid, preserving grid order.</returns>
+        private static IEnumerable<BiomassGridTotal> GetBiomassTotals(BiomassSummary biomassSummary, CancellationToken cancellationToken)
         {
-            return biomassSummary.BiomassGrids
-                .Select(grid => new SURIMI.Datamodel.BiomassGrid
-                {
-                    Species = GetSpecies(grid.Species),
-                    BiomassCells = grid.BiomassCells
-                        .Select(grpcCell => new SURIMI.Datamodel.BiomassCell
-                        {
-                            Biomass = grpcCell.Biomass,
-                            Latitude = grpcCell.Latitude,
-                            Longitude = grpcCell.Longitude
-                        })
-                        .ToList()
-                })
-                .ToList();
+            foreach (var grid in biomassSummary.BiomassGrids)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return new BiomassGridTotal(GetSpecies(grid.Species), grid.BiomassCells.Sum(cell => cell.Biomass));
+            }
         }
 
         /// <summary>
-        /// Mapping method from gRPC Surimi CatchDispositionSummary to SURIMI Datamodel CatchDispositionSummary
+        /// Lazily converts protobuf catch-disposition grids to per-grid removed-biomass totals without copying their cells.
         /// </summary>
-        /// <param name="catchDispositionSummary"></param>
-        /// <returns></returns>
-        private static SURIMI.Datamodel.CatchDispositionSummary GetCatchDispositionSummary(CatchDispositionSummary catchDispositionSummary)
+        /// <param name="catchDispositionSummary">The incoming protobuf catch-disposition summary.</param>
+        /// <param name="cancellationToken">A token checked before processing each grid.</param>
+        /// <returns>One removed-biomass total per input grid, preserving grid order.</returns>
+        /// <remarks>Each total is gross catch minus live discards; dead discards remain part of the removal.</remarks>
+        private static IEnumerable<CatchDispositionGridTotal> GetCatchDispositionTotals(CatchDispositionSummary catchDispositionSummary, CancellationToken cancellationToken)
         {
-            return new SURIMI.Datamodel.CatchDispositionSummary
+            foreach (var grid in catchDispositionSummary.DispositionGrids)
             {
-                DispositionGrids = catchDispositionSummary.DispositionGrids
-                    .Select(grid => new SURIMI.Datamodel.DispositionGrid
-                    {
-                        Species = GetSpecies(grid.Species),
-                        FleetSegment = GetFleetSegment(grid.FleetSegment),
-                        DispositionCells = grid.DispositionCells
-                            .Select(grpcCell => new SURIMI.Datamodel.DispositionCell
-                            {
-                                Longitude = grpcCell.Longitude,
-                                Latitude = grpcCell.Latitude,
-                                GrossCatchBiomass = grpcCell.GrossCatch,
-                                LiveDiscardsBiomass = grpcCell.LiveDiscards,
-                                DeadDiscardsBiomass = grpcCell.DeadDiscards
-                            })
-                            .ToList()
-                    })
-                    .ToList()
-            };
+                cancellationToken.ThrowIfCancellationRequested();
+                // Live discards survive; dead discards remain part of the removal.
+                var removedBiomass = grid.DispositionCells.Sum(cell => cell.GrossCatch - cell.LiveDiscards);
+                yield return new CatchDispositionGridTotal(GetSpecies(grid.Species), removedBiomass);
+            }
         }
 
         /// <summary>
@@ -364,7 +346,7 @@ namespace SURIMI_fisheries_authority.Services
                 },
                 Standards = new SURIMI.Datamodel.Standards()
                 {
-                    Currency = simulation.Standards.Currency,
+                    CurrencyCode = simulation.Standards.CurrencyCode,
                     CountryCode = simulation.Standards.CountryCode,
                     //CategoryCode = surimiContract.Standards?.CategoryCode ?? string.Empty,        TODO
                     DateAndTime = simulation.Standards.DateAndTime,
@@ -407,7 +389,7 @@ namespace SURIMI_fisheries_authority.Services
                     Currencies = simulation.Items.Currencies
                         .Select(c => new SURIMI.Datamodel.Currency
                         {
-                            CurrencyCode = c.Code
+                            CurrencyCode = c.CurrencyCode
                         })
                         .ToList(),
                     Markets = simulation.Items.Markets

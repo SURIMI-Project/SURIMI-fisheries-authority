@@ -11,7 +11,7 @@
   </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="BSR.Surimi.Surimi-Protocol.Grpc.Csharp" Version="1.84.10001.97+d63ad84617b9" />
+        <PackageReference Include="BSR.Surimi.Surimi-Protocol.Grpc.Csharp" Version="1.86.10001.108+9c41d39f37f2" />
         <PackageReference Include="Eii.BlobStore.S3" Version="1.0.*" />
         <PackageReference Include="Eii.Ecopath.EwECore" Version="6.7.*" />
         <PackageReference Include="Grpc.AspNetCore.Server.Reflection" Version="2.80.0" />
