@@ -346,7 +346,7 @@ namespace SURIMI_fisheries_authority.Services
                 },
                 Standards = new SURIMI.Datamodel.Standards()
                 {
-                    Currency = simulation.Standards.Currency,
+                    CurrencyCode = simulation.Standards.CurrencyCode,
                     CountryCode = simulation.Standards.CountryCode,
                     //CategoryCode = surimiContract.Standards?.CategoryCode ?? string.Empty,        TODO
                     DateAndTime = simulation.Standards.DateAndTime,
@@ -389,7 +389,7 @@ namespace SURIMI_fisheries_authority.Services
                     Currencies = simulation.Items.Currencies
                         .Select(c => new SURIMI.Datamodel.Currency
                         {
-                            CurrencyCode = c.Code
+                            CurrencyCode = c.CurrencyCode
                         })
                         .ToList(),
                     Markets = simulation.Items.Markets

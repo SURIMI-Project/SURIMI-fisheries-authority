@@ -62,7 +62,7 @@ namespace SURIMI_fisheries_authority.Tests
         [InlineData(0)]
         [InlineData(1)]
         [InlineData(100_000)]
-        public void UpdateCatchDisposition_ReducesGridsWithoutAllocatingPerCell(int cellCount)
+        public async Task UpdateCatchDisposition_ReducesGridsWithoutAllocatingPerCell(int cellCount)
         {
             // Arrange
             var (service, quotaCalculationService) = CreateServiceWithMocks();
@@ -97,11 +97,11 @@ namespace SURIMI_fisheries_authority.Tests
                 .Setup(qcs => qcs.UpdateCatchDispositionAsync(start, end, It.IsAny<IEnumerable<CatchDispositionGridTotal>>(), cancellation.Token))
                 .Callback<DateTime, DateTime, IEnumerable<CatchDispositionGridTotal>, CancellationToken>((_, _, values, _) => totals = values.ToArray())
                 .Returns(Task.CompletedTask);
-            service.UpdateCatchDisposition(request, context).GetAwaiter().GetResult();
+            await service.UpdateCatchDisposition(request, context);
 
             // Act
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var response = service.UpdateCatchDisposition(request, context).GetAwaiter().GetResult();
+            var response = await service.UpdateCatchDisposition(request, context);
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
             // Assert
@@ -116,7 +116,7 @@ namespace SURIMI_fisheries_authority.Tests
         [InlineData(0)]
         [InlineData(1)]
         [InlineData(100_000)]
-        public void UpdateBiomass_ReducesGridsWithoutAllocatingPerCell(int cellCount)
+        public async Task UpdateBiomass_ReducesGridsWithoutAllocatingPerCell(int cellCount)
         {
             // Arrange
             var (service, quotaCalculationService) = CreateServiceWithMocks();
@@ -144,11 +144,11 @@ namespace SURIMI_fisheries_authority.Tests
                 .Setup(qcs => qcs.UpdateBiomassAsync(date, It.IsAny<IEnumerable<BiomassGridTotal>>(), cancellation.Token))
                 .Callback<DateTime, IEnumerable<BiomassGridTotal>, CancellationToken>((_, values, _) => totals = values.ToArray())
                 .Returns(Task.CompletedTask);
-            service.UpdateBiomass(request, context).GetAwaiter().GetResult();
+            await service.UpdateBiomass(request, context);
 
             // Act
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var response = service.UpdateBiomass(request, context).GetAwaiter().GetResult();
+            var response = await service.UpdateBiomass(request, context);
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
             // Assert
