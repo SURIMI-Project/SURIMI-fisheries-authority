@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SURIMI.Datamodel;
+using SURIMI_fisheries_authority.Models;
 using SURIMI_fisheries_authority.Services;
 
 namespace SURIMI_fisheries_authority.Tests
@@ -188,37 +189,72 @@ namespace SURIMI_fisheries_authority.Tests
             return (service, stockRecruitment, quotaCalculator);
         }
 
-        private static BiomassGrid CreateBiomassGrid(string speciesCode, params double[] cellBiomasses)
+        private static BiomassGridTotal CreateBiomassGrid(string speciesCode, params double[] cellBiomasses)
         {
-            return new BiomassGrid
-            {
-                Species = new Species { SpeciesCode = speciesCode, LifeStage = "" },
-                BiomassCells = cellBiomasses.Select(b => new BiomassCell { Biomass = b }).ToList()
-            };
+            return new BiomassGridTotal(
+                new Species { SpeciesCode = speciesCode, LifeStage = "" },
+                cellBiomasses.Sum());
         }
 
-        private static DispositionGrid CreateGrid(string speciesCode, string gearCode, params (double Gross, double Live, double Dead)[] cells)
+        private static CatchDispositionGridTotal CreateGrid(string speciesCode, string gearCode, params (double Gross, double Live, double Dead)[] cells)
         {
-            return new DispositionGrid
-            {
-                Species = new Species { SpeciesCode = speciesCode, LifeStage = "" },
-                FleetSegment = new FleetSegment { GearCode = gearCode, CountryCode = "ESP" },
-                DispositionCells = cells.Select(c => new DispositionCell
-                {
-                    GrossCatchBiomass = c.Gross,
-                    LiveDiscardsBiomass = c.Live,
-                    DeadDiscardsBiomass = c.Dead
-                }).ToList()
-            };
+            return new CatchDispositionGridTotal(
+                new Species { SpeciesCode = speciesCode, LifeStage = "" },
+                cells.Sum(c => c.Gross - c.Live));
         }
 
         private static async Task AssignBiomassAndCatchAsync(QuotaCalculationService service, params string[] speciesCodes)
         {
-            await service.UpdateBiomassAsync(DateTime.MinValue, speciesCodes.Select(code => CreateBiomassGrid(code, 10.0)).ToList());
-            await service.UpdateCatchDispositionAsync(new DateTime(2024, 1, 1), new DateTime(2024, 1, 31), new CatchDispositionSummary
+            await service.UpdateBiomassAsync(DateTime.MinValue, speciesCodes.Select(code => CreateBiomassGrid(code, 10.0)));
+            await service.UpdateCatchDispositionAsync(
+                new DateTime(2024, 1, 1),
+                new DateTime(2024, 1, 31),
+                speciesCodes.Select(code => CreateGrid(code, "ART", (1.0, 0.0, 0.0))));
+        }
+
+        [Fact]
+        public async Task UpdateCatchDispositionTotals_PreservesGridOrderAndMonthlyAccumulation()
+        {
+            // Arrange
+            var service = await CreateInitialisedServiceAsync();
+            var species = new Species { SpeciesCode = "PIL", LifeStage = "" };
+            await service.UpdateBiomassAsync(DateTime.MinValue, [new BiomassGridTotal(species, 100)]);
+            var totals = new[]
             {
-                DispositionGrids = speciesCodes.Select(code => CreateGrid(code, "ART", (1.0, 0.0, 0.0))).ToList()
-            });
+                new CatchDispositionGridTotal(new Species { SpeciesCode = "XXX", LifeStage = "" }, 50),
+                new CatchDispositionGridTotal(species, 15),
+                new CatchDispositionGridTotal(species, 7)
+            };
+
+            // Act
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, totals);
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, [new CatchDispositionGridTotal(species, 3)]);
+
+            // Assert
+            service.m_MSEQuotaData!.CatchYearGroup.Should().Equal(0f, 25f, 0f);
+            service.m_MSEQuotaData.Fish1[1].Should().Be(0.03f);
+        }
+
+        [Fact]
+        public async Task UpdateBiomassTotals_PreservesLatestGridAndStartupEstimate()
+        {
+            // Arrange
+            var service = await CreateInitialisedServiceAsync();
+            var species = new Species { SpeciesCode = "PIL", LifeStage = "" };
+            var totals = new[]
+            {
+                new BiomassGridTotal(new Species { SpeciesCode = "XXX", LifeStage = "" }, 50),
+                new BiomassGridTotal(species, 100),
+                new BiomassGridTotal(species, 80)
+            };
+
+            // Act
+            await service.UpdateBiomassAsync(DateTime.MinValue, totals);
+            await service.UpdateBiomassAsync(DateTime.MinValue, [new BiomassGridTotal(species, 40)]);
+
+            // Assert
+            service.Biomass.Should().Equal(0f, 40f, 0f);
+            service.m_MSEQuotaData!.Bestimate[1].Should().Be(80f);
         }
 
         [Fact]
@@ -227,17 +263,14 @@ namespace SURIMI_fisheries_authority.Tests
             // Arrange
             var service = await CreateInitialisedServiceAsync();
             await service.UpdateBiomassAsync(DateTime.MinValue, [CreateBiomassGrid("PIL", 100.0)]);
-            var summary = new CatchDispositionSummary
-            {
-                DispositionGrids =
-                [
-                    CreateGrid("PIL", "ART", (10.0, 0.0, 0.0), (5.0, 0.0, 0.0)),
-                    CreateGrid("PIL", "OTB", (7.0, 0.0, 0.0))
-                ]
-            };
+            CatchDispositionGridTotal[] totals =
+            [
+                CreateGrid("PIL", "ART", (10.0, 0.0, 0.0), (5.0, 0.0, 0.0)),
+                CreateGrid("PIL", "OTB", (7.0, 0.0, 0.0))
+            ];
 
             // Act
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, summary);
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, totals);
 
             // Assert
             service.m_MSEQuotaData!.CatchYearGroup[1].Should().Be(22.0f);
@@ -250,13 +283,10 @@ namespace SURIMI_fisheries_authority.Tests
             // Arrange
             var service = await CreateInitialisedServiceAsync();
             await service.UpdateBiomassAsync(DateTime.MinValue, [CreateBiomassGrid("KHE", 100.0)]);
-            var summary = new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("KHE", "OTB", (10.0, 3.0, 2.0))]
-            };
+            CatchDispositionGridTotal[] totals = [CreateGrid("KHE", "OTB", (10.0, 3.0, 2.0))];
 
             // Act
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, summary);
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, totals);
 
             // Assert
             // Dead discards are part of the gross catch and remain removed from the stock; only live discards survive
@@ -285,17 +315,14 @@ namespace SURIMI_fisheries_authority.Tests
             // Arrange
             var service = await CreateInitialisedServiceAsync();
             await service.UpdateBiomassAsync(DateTime.MinValue, [CreateBiomassGrid("PIL", 100.0)]);
-            var summary = new CatchDispositionSummary
-            {
-                DispositionGrids =
-                [
-                    CreateGrid("XXX", "ART", (10.0, 0.0, 0.0)),
-                    CreateGrid("PIL", "ART", (8.0, 0.0, 0.0))
-                ]
-            };
+            CatchDispositionGridTotal[] totals =
+            [
+                CreateGrid("XXX", "ART", (10.0, 0.0, 0.0)),
+                CreateGrid("PIL", "ART", (8.0, 0.0, 0.0))
+            ];
 
             // Act
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, summary);
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, totals);
 
             // Assert
             service.m_MSEQuotaData!.CatchYearGroup[1].Should().Be(8.0f);
@@ -310,14 +337,8 @@ namespace SURIMI_fisheries_authority.Tests
             await service.UpdateBiomassAsync(DateTime.MinValue, [CreateBiomassGrid("PIL", 100.0)]);
 
             // Act
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (10.0, 0.0, 0.0))]
-            });
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (6.0, 1.0, 0.0))]
-            });
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, [CreateGrid("PIL", "ART", (10.0, 0.0, 0.0))]);
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, [CreateGrid("PIL", "ART", (6.0, 1.0, 0.0))]);
 
             // Assert
             service.m_MSEQuotaData!.CatchYearGroup[1].Should().Be(15.0f);
@@ -330,7 +351,7 @@ namespace SURIMI_fisheries_authority.Tests
             var service = CreateService();
 
             // Act & Assert
-            var act = () => service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, new CatchDispositionSummary());
+            var act = () => service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, Array.Empty<CatchDispositionGridTotal>());
             await act.Should().ThrowAsync<InvalidOperationException>();
         }
 
@@ -340,10 +361,7 @@ namespace SURIMI_fisheries_authority.Tests
             // Arrange
             var service = await CreateInitialisedServiceAsync();
             await service.UpdateBiomassAsync(DateTime.MinValue, [CreateBiomassGrid("PIL", 100.0)]);
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (10.0, 0.0, 0.0))]
-            });
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, [CreateGrid("PIL", "ART", (10.0, 0.0, 0.0))]);
 
             // Act
             await service.GetRegulationsAsync(new DateTime(2024, 1, 1), new DateTime(2024, 12, 31));
@@ -430,7 +448,7 @@ namespace SURIMI_fisheries_authority.Tests
         {
             // Arrange
             var service = await CreateInitialisedServiceAsync();
-            var grids = new List<BiomassGrid>
+            var grids = new List<BiomassGridTotal>
             {
                 CreateBiomassGrid("PIL", 10.0, 5.0),
                 CreateBiomassGrid("PIL", 2.0),
@@ -839,14 +857,8 @@ namespace SURIMI_fisheries_authority.Tests
             await service.UpdateBiomassAsync(DateTime.MinValue, [CreateBiomassGrid("PIL", 10.0)]);
 
             // Act
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (4.0, 0.0, 0.0))]
-            });
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (6.0, 0.0, 0.0))]
-            });
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, [CreateGrid("PIL", "ART", (4.0, 0.0, 0.0))]);
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, [CreateGrid("PIL", "ART", (6.0, 0.0, 0.0))]);
 
             // Assert
             // Fish1 is recalculated from landings/biomass on every call; biomass is unchanged between calls, so the latest landings determine Fish1
@@ -859,14 +871,11 @@ namespace SURIMI_fisheries_authority.Tests
         {
             // Arrange
             var service = await CreateInitialisedServiceAsync();
-            var summary = new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (4.0, 0.0, 0.0))]
-            };
+            CatchDispositionGridTotal[] totals = [CreateGrid("PIL", "ART", (4.0, 0.0, 0.0))];
 
             // Act
             // Biomass defaults to 0 when never assigned, so Fish1 = landings / 0 results in positive infinity rather than an exception
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, summary);
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, totals);
 
             // Assert
             service.m_MSEQuotaData!.Fish1[1].Should().Be(float.PositiveInfinity);

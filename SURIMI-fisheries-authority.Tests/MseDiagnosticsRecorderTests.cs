@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SURIMI.Datamodel;
+using SURIMI_fisheries_authority.Models;
 using SURIMI_fisheries_authority.Services;
 
 namespace SURIMI_fisheries_authority.Tests
@@ -37,10 +38,7 @@ namespace SURIMI_fisheries_authority.Tests
             var period = new DateTime(2024, 3, 1);
 
             // Act
-            await service.UpdateCatchDispositionAsync(period, new DateTime(2024, 3, 31), new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (10.0, 3.0, 0.0))]
-            });
+            await service.UpdateCatchDispositionAsync(period, new DateTime(2024, 3, 31), [CreateGrid("PIL", "ART", (10.0, 3.0, 0.0))]);
 
             // Assert
             // Landings removed from the stock = gross catch minus live discards
@@ -53,10 +51,7 @@ namespace SURIMI_fisheries_authority.Tests
             // Arrange
             var (service, diagnostics) = await CreateInitialisedServiceAsync();
             await service.UpdateBiomassAsync(DateTime.MinValue, [CreateBiomassGrid("PIL", 100.0)]);
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (10.0, 0.0, 0.0))]
-            });
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, [CreateGrid("PIL", "ART", (10.0, 0.0, 0.0))]);
             float recordedBiomass = -1f;
             float recordedCatch = -1f;
             diagnostics
@@ -81,10 +76,7 @@ namespace SURIMI_fisheries_authority.Tests
             // Arrange
             var (service, diagnostics) = await CreateInitialisedServiceAsync(quotas: [0f, 100f, 0f]);
             await service.UpdateBiomassAsync(DateTime.MinValue, [CreateBiomassGrid("PIL", 100.0)]);
-            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, new CatchDispositionSummary
-            {
-                DispositionGrids = [CreateGrid("PIL", "ART", (10.0, 0.0, 0.0))]
-            });
+            await service.UpdateCatchDispositionAsync(DateTime.MinValue, DateTime.MaxValue, [CreateGrid("PIL", "ART", (10.0, 0.0, 0.0))]);
 
             // Act
             await service.GetRegulationsAsync(new DateTime(2024, 1, 1), new DateTime(2024, 12, 31));
@@ -276,28 +268,18 @@ namespace SURIMI_fisheries_authority.Tests
             };
         }
 
-        private static BiomassGrid CreateBiomassGrid(string speciesCode, params double[] cellBiomasses)
+        private static BiomassGridTotal CreateBiomassGrid(string speciesCode, params double[] cellBiomasses)
         {
-            return new BiomassGrid
-            {
-                Species = new Species { SpeciesCode = speciesCode, LifeStage = "" },
-                BiomassCells = cellBiomasses.Select(b => new BiomassCell { Biomass = b }).ToList()
-            };
+            return new BiomassGridTotal(
+                new Species { SpeciesCode = speciesCode, LifeStage = "" },
+                cellBiomasses.Sum());
         }
 
-        private static DispositionGrid CreateGrid(string speciesCode, string gearCode, params (double Gross, double Live, double Dead)[] cells)
+        private static CatchDispositionGridTotal CreateGrid(string speciesCode, string gearCode, params (double Gross, double Live, double Dead)[] cells)
         {
-            return new DispositionGrid
-            {
-                Species = new Species { SpeciesCode = speciesCode, LifeStage = "" },
-                FleetSegment = new FleetSegment { GearCode = gearCode, CountryCode = "ESP" },
-                DispositionCells = cells.Select(c => new DispositionCell
-                {
-                    GrossCatchBiomass = c.Gross,
-                    LiveDiscardsBiomass = c.Live,
-                    DeadDiscardsBiomass = c.Dead
-                }).ToList()
-            };
+            return new CatchDispositionGridTotal(
+                new Species { SpeciesCode = speciesCode, LifeStage = "" },
+                cells.Sum(c => c.Gross - c.Live));
         }
     }
 }
