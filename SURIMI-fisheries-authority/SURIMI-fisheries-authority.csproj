@@ -11,7 +11,7 @@
   </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="BSR.Surimi.Surimi-Protocol.Grpc.Csharp" Version="1.86.10001.108+9c41d39f37f2" />
+        <PackageReference Include="BSR.Surimi.Surimi-Protocol.Grpc.Csharp" Version="1.86.10101.109+dd4fdb16049a" />
         <PackageReference Include="Eii.BlobStore.S3" Version="1.0.*" />
         <PackageReference Include="Eii.Ecopath.EwECore" Version="6.7.*" />
         <PackageReference Include="Grpc.AspNetCore.Server.Reflection" Version="2.80.0" />
@@ -28,10 +28,6 @@
     </ItemGroup>
 
     <ItemGroup>
-      <Folder Include="Includes\anchovy_bay\" />
-    </ItemGroup>
-
-    <ItemGroup>
       <None Update="Includes\aegean_sea\aegean_sea_initial_quota.csv">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
@@ -39,6 +35,15 @@
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
       <None Update="Includes\aegean_sea\aegean_sea_recruitment.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="Includes\anchovy_bay\anchovy_bay_initial_quota.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="Includes\anchovy_bay\anchovy_bay_quotashare.csv">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="Includes\anchovy_bay\anchovy_bay_recruitment.csv">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
       <None Update="Includes\northwestern_med\northwestern_med_quotashare.csv">
